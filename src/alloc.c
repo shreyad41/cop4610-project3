@@ -40,3 +40,26 @@ void fs_set_entry_cluster(DirEntry *e, uint32_t cluster)
     e->DIR_FstClusHI = (uint16_t)((cluster >> 16) & 0xFFFF);
     e->DIR_FstClusLO = (uint16_t)(cluster & 0xFFFF);
 }
+
+/* Writes value into cluster's entry in EVERY FAT copy.
+ * Only the low 28 bits are ours; the top 4 reserved bits are kept as-is. */
+void fs_set_fat(uint32_t cluster, uint32_t value)
+{
+    long saved = ftell(fs_img);
+
+    for (uint8_t i = 0; i < fs_bpb.BPB_NumFATs; i++) {
+        long off = fs_fat_entry_offset(cluster, i);
+        uint32_t old = 0;
+
+        fseek(fs_img, off, SEEK_SET);
+        if (fread(&old, FAT_ENTRY_SIZE, 1, fs_img) != 1)
+            old = 0;
+
+        uint32_t updated = (old & ~FAT_MASK) | (value & FAT_MASK);
+        fseek(fs_img, off, SEEK_SET);
+        fwrite(&updated, FAT_ENTRY_SIZE, 1, fs_img);
+    }
+
+    fflush(fs_img);
+    fseek(fs_img, saved, SEEK_SET);
+}
