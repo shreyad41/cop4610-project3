@@ -1,15 +1,7 @@
-/*
- * create.c - Part 3: mkdir and creat.
- *
- * Both commands check everything first and print an error without touching
- * the image if anything is wrong. mkdir builds the new directory's cluster
- * BEFORE linking it into the parent, so a failure never leaves a broken entry.
- */
 #include <string.h>
 #include "fat32.h"
 #include "create.h"
 
-/* Fills a zeroed 32-byte entry with a name, attribute, and first cluster. */
 static void make_entry(DirEntry *e, const uint8_t name[FAT_NAME_LEN],
                        uint8_t attr, uint32_t cluster)
 {
@@ -20,8 +12,6 @@ static void make_entry(DirEntry *e, const uint8_t name[FAT_NAME_LEN],
     e->DIR_FileSize = 0;
 }
 
-/* Shared argument check for mkdir and creat: exactly one argument, a valid
- * name, and nothing with that name in the cwd. Fills name on success. */
 static bool check_new_name(tokenlist *tokens, const char *cmd,
                            uint8_t name[FAT_NAME_LEN])
 {
@@ -47,9 +37,6 @@ static bool check_new_name(tokenlist *tokens, const char *cmd,
     return true;
 }
 
-/* creat FILENAME - adds a 0-byte file entry to the cwd.
- * No cluster is allocated: an empty file has first cluster 0, and write
- * allocates its first cluster when data is added. */
 void cmd_creat(tokenlist *tokens)
 {
     uint8_t name[FAT_NAME_LEN];
@@ -67,7 +54,6 @@ void cmd_creat(tokenlist *tokens)
     fs_write_entry(slot, &e);
 }
 
-/* mkdir DIRNAME - creates a directory in the cwd with "." and ".." entries. */
 void cmd_mkdir(tokenlist *tokens)
 {
     uint8_t name[FAT_NAME_LEN];
