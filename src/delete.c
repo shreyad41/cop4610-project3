@@ -1,17 +1,7 @@
-/*
- * delete.c - Part 6: rm and rmdir.
- *
- * Both commands check everything first and print an error without touching
- * the image if anything is wrong. On success they mark the directory entry
- * deleted FIRST and free its clusters SECOND: if something fails in between,
- * the worst case is a few lost clusters, never an entry pointing at free space.
- */
 #include <string.h>
 #include "fat32.h"
 #include "delete.h"
 
-/* True if any open-file slot refers to the entry at entry_offset.
- * Matching on the entry's position avoids any name/case mismatch. */
 static bool entry_is_open(long entry_offset)
 {
     for (int i = 0; i < MAX_OPEN_FILES; i++) {
@@ -21,7 +11,6 @@ static bool entry_is_open(long entry_offset)
     return false;
 }
 
-/* Sets the first name byte of the entry at offset to ENTRY_DELETED (0xE5). */
 static void write_deleted_marker(long offset)
 {
     uint8_t mark = ENTRY_DELETED;
@@ -29,9 +18,6 @@ static void write_deleted_marker(long offset)
     fwrite(&mark, 1, 1, fs_img);
 }
 
-/* Marks the short entry at entry_offset deleted, plus any long-name (LFN)
- * entries directly before it in the same cluster, so a mounted image does
- * not show a leftover long name. */
 static void mark_deleted(long entry_offset)
 {
     long saved = ftell(fs_img);
@@ -56,8 +42,6 @@ static void mark_deleted(long entry_offset)
     fseek(fs_img, saved, SEEK_SET);
 }
 
-/* True if the directory starting at dir_cluster holds anything besides
- * ".", "..", deleted entries, and long-name entries. */
 static bool dir_is_empty(uint32_t dir_cluster)
 {
     long saved = ftell(fs_img);
@@ -103,7 +87,6 @@ static bool dir_is_empty(uint32_t dir_cluster)
     return empty;
 }
 
-/* rm FILENAME - removes a file from the cwd and frees its clusters. */
 void cmd_rm(tokenlist *tokens)
 {
     if (tokens->size != 2) {
@@ -138,8 +121,6 @@ void cmd_rm(tokenlist *tokens)
     fs_free_chain(fs_entry_cluster(&e));    /* no-op for a 0-byte file */
 }
 
-/* rmdir DIRNAME - removes an empty directory from the cwd and frees its
- * clusters. */
 void cmd_rmdir(tokenlist *tokens)
 {
     if (tokens->size != 2) {
