@@ -5,13 +5,6 @@
 
 static const char *BAD_CHARS = "\"*+,./:;<=>?[\\]| ";
 
-/* ------------------------------------------------------------------------
- * Names
- * ---------------------------------------------------------------------- */
-
-/* "foo" -> "FOO        " (11 bytes, space padded, uppercase).
- * Returns false if empty, too long, "." / "..", or has a bad char.
- * Prints nothing; the calling command prints its own error. */
 bool fs_format_name(const char *in, uint8_t out[FAT_NAME_LEN])
 {
     size_t len = strlen(in);
@@ -30,8 +23,6 @@ bool fs_format_name(const char *in, uint8_t out[FAT_NAME_LEN])
     return true;
 }
 
-/* "FOO        " -> "FOO". An existing entry with an extension
- * ("README  TXT") becomes "README.TXT". out needs 13 bytes. */
 void fs_unformat_name(const uint8_t fat_name[FAT_NAME_LEN], char *out)
 {
     int n = 0;
@@ -45,19 +36,12 @@ void fs_unformat_name(const uint8_t fat_name[FAT_NAME_LEN], char *out)
     out[n] = '\0';
 }
 
-/* Stores a cluster number in an entry's split HI/LO fields. */
 void fs_set_entry_cluster(DirEntry *e, uint32_t cluster)
 {
     e->DIR_FstClusHI = (uint16_t)((cluster >> 16) & 0xFFFF);
     e->DIR_FstClusLO = (uint16_t)(cluster & 0xFFFF);
 }
 
-/* ------------------------------------------------------------------------
- * FAT updates
- * ---------------------------------------------------------------------- */
-
-/* Writes value into cluster's entry in EVERY FAT copy.
- * Only the low 28 bits are ours; the top 4 reserved bits are kept as-is. */
 void fs_set_fat(uint32_t cluster, uint32_t value)
 {
     long saved = ftell(fs_img);
@@ -79,12 +63,6 @@ void fs_set_fat(uint32_t cluster, uint32_t value)
     fseek(fs_img, saved, SEEK_SET);
 }
 
-/* ------------------------------------------------------------------------
- * Cluster allocation and freeing
- * ---------------------------------------------------------------------- */
-
-/* Finds the first free cluster, zeroes its data, and marks it end-of-chain.
- * Returns the cluster number, or 0 if the image is full (caller prints). */
 uint32_t fs_alloc_cluster(void)
 {
     long saved = ftell(fs_img);
@@ -101,8 +79,7 @@ uint32_t fs_alloc_cluster(void)
         fseek(fs_img, saved, SEEK_SET);
         return 0;
     }
-
-    /* Zero the data first: a new directory must start with all entries free. */
+    
     uint32_t size = fs_bytes_per_cluster();
     uint8_t *zeros = calloc(size, 1);
     if (zeros == NULL) {
@@ -120,10 +97,6 @@ uint32_t fs_alloc_cluster(void)
     return found;
 }
 
-/* Allocates a new cluster and links it after the last cluster of the chain
- * starting at first_cluster. If first_cluster < 2 (empty file), the new
- * cluster is just returned; the caller stores it in the DirEntry.
- * Returns the new cluster, or 0 if the image is full. */
 uint32_t fs_extend_chain(uint32_t first_cluster)
 {
     long saved = ftell(fs_img);
@@ -145,9 +118,6 @@ uint32_t fs_extend_chain(uint32_t first_cluster)
     fseek(fs_img, saved, SEEK_SET);
     return new_clus;
 }
-
-/* Sets every FAT entry in the chain to FAT_FREE (in all FAT copies).
- * No-op if first_cluster < 2 (e.g. a size-0 file made by creat). */
 void fs_free_chain(uint32_t first_cluster)
 {
     long saved = ftell(fs_img);
@@ -165,14 +135,6 @@ void fs_free_chain(uint32_t first_cluster)
     fseek(fs_img, saved, SEEK_SET);
 }
 
-/* ------------------------------------------------------------------------
- * Directory entries
- * ---------------------------------------------------------------------- */
-
-/* Returns the byte offset of the first free 32-byte slot (first byte 0x00 or
- * 0xE5) in the directory's cluster chain. If every cluster is full, grows the
- * directory by one zeroed cluster and returns its first slot.
- * Returns -1 if the image is full. */
 long fs_find_free_slot(uint32_t dir_cluster)
 {
     long saved = ftell(fs_img);
@@ -215,7 +177,6 @@ long fs_find_free_slot(uint32_t dir_cluster)
     return result;
 }
 
-/* Writes one 32-byte directory entry at entry_offset and flushes. */
 void fs_write_entry(long entry_offset, const DirEntry *e)
 {
     long saved = ftell(fs_img);
