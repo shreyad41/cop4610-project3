@@ -225,7 +225,104 @@ void cmd_mv(tokenlist *tokens)
         return;
     }
 
-    /* Destination must be an existing directory.*/
+    /* Check whether the destination already exists. */
+    if (!fs_format_name(destination, dest_name))
+    {
+        fs_error("mv: invalid destination name '%s'", destination);
+        return;
+    }
+
+    if (fs_find_entry(fs_cwd_cluster, dest_name,
+                      &dest_entry, NULL))
+    {
+        /* If destination is a directory, move the source into it. */
+        if (dest_entry.DIR_Attr & ATTR_DIRECTORY)
+        {
+            uint32_t target_dir = fs_entry_cluster(&dest_entry);
+
+            if (target_dir == fs_cwd_cluster)
+            {
+                fs_error("mv: source and destination are the same directory");
+                return;
+            }
+
+            if (fs_find_entry(target_dir, source_name, NULL, NULL))
+            {
+                fs_error("mv: '%s' already exists in destination directory",
+                         source);
+                return;
+            }
+
+            long target_offset = fs_find_free_slot(target_dir);
+
+            if (target_offset < 0)
+            {
+                fs_error("mv: no space left in destination directory");
+                return;
+            }
+
+            long dotdot_offset = -1;
+            DirEntry parent_entry;
+
+            if (entry.DIR_Attr & ATTR_DIRECTORY)
+            {
+                uint8_t dotdot[FAT_NAME_LEN];
+
+                memset(dotdot, ' ', sizeof(dotdot));
+
+                dotdot[0] = '.';
+                dotdot[1] = '.';
+
+                if (!fs_find_entry(fs_entry_cluster(&entry),
+                                   dotdot, &parent_entry, &dotdot_offset))
+                {
+                    fs_error("mv: could not find '..' directory parent entry");
+                    return;
+                }
+
+                uint32_t parent = (target_dir == fs_bpb.BPB_RootClus)
+                                      ? ROOT_PARENT_CLUSTER
+                                      : target_dir;
+
+                fs_set_entry_cluster(&parent_entry, parent);
+            }
+
+            /* Move the directory entry to the destination. */
+            fs_write_entry(target_offset, &entry);
+
+            /* Update the ".." entry if the moved item is a directory. */
+            if (dotdot_offset >= 0)
+            {
+                fs_write_entry(dotdot_offset, &parent_entry);
+            }
+
+            /* Mark the old directory entry as deleted. */
+            uint8_t deleted = ENTRY_DELETED;
+
+            long saved = ftell(fs_img);
+
+            fseek(fs_img, source_offset, SEEK_SET);
+            fwrite(&deleted, 1, 1, fs_img);
+
+            fflush(fs_img);
+
+            fseek(fs_img, saved, SEEK_SET);
+        }
+        else
+        {
+            fs_error("mv: destination '%s' is a file", destination);
+        }
+
+        return;
+    }
+
+    /* If destination does not exist, rename the source. */
+    memcpy(entry.DIR_Name, dest_name, FAT_NAME_LEN);
+
+    fs_write_entry(source_offset, &entry);
+
+    /*
+    Destination must be an existing directory.
 
     if (!fs_format_name(destination, dest_name) ||
         !fs_find_entry(fs_cwd_cluster, dest_name,
@@ -290,16 +387,16 @@ void cmd_mv(tokenlist *tokens)
         fs_set_entry_cluster(&parent_entry, parent);
     }
 
-    /* Move the directory entry to the destination. */
+    /* Move the directory entry to the destination.
     fs_write_entry(target_offset, &entry);
 
-    /* Update the ".." entry if the moved item is a directory. */
+    /* Update the ".." entry if the moved item is a directory.
     if (dotdot_offset >= 0)
     {
         fs_write_entry(dotdot_offset, &parent_entry);
     }
 
-    /* Mark the old directory entry as deleted. */
+    /* Mark the old directory entry as deleted.
     uint8_t deleted = ENTRY_DELETED;
 
     long saved = ftell(fs_img);
@@ -310,4 +407,5 @@ void cmd_mv(tokenlist *tokens)
     fflush(fs_img);
 
     fseek(fs_img, saved, SEEK_SET);
+    */
 }
