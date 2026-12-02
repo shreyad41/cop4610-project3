@@ -84,7 +84,7 @@ make clean
 ## Development Log
 
 ### Shreya Dangol
-
+Developed Parts 3 and 6 by implementing alloc.c, create.c, delete.c, create.h, and delete.h. Wrote alloc.c with the shared helpers both parts use: converting names to and from the 11-byte FAT format, updating every FAT copy while keeping the FSInfo free-cluster count in sync, allocating and zeroing clusters, freeing cluster chains, extending chains, and finding a free directory slot (adding a cluster when a directory is full). Wrote create.c with mkdir, which builds the new directory's "." and ".." entries before linking it into the parent, and creat, which adds a 0-byte file entry (Part 3). Wrote delete.c with rm, which removes a file's entry and reclaims its clusters, and rmdir, which removes only empty directories (Part 6). Both refuse files that are open, as well as "." and "..". Tested all four commands and their error cases on fat32.img, including deleting files with data, nested directories, and growing a directory past one cluster; 0 warnings under gcc -Wall -Wextra, and fsck.fat reports no errors after all operations.
 
 ### Sophia Arenas
 
