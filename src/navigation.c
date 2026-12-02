@@ -21,7 +21,7 @@ uint32_t fs_next_cluster(uint32_t cluster)
         }
     }
 
-    if (cluster < 2 || cluster > fs_total_data_clusters() + 1) //fs_total_data_clusters() + 1 is the max amount
+    if (cluster < 2 || cluster > fs_total_data_clusters() + 1) // fs_total_data_clusters() + 1 is the max amount
     {
         value = FAT_EOC_WRITE;
     }
@@ -47,7 +47,7 @@ bool fs_find_entry(uint32_t dir_cluster,
     uint32_t cluster_limit = fs_total_data_clusters();
     uint32_t cluster_size = fs_bytes_per_cluster();
     bool found = false;
-    
+
     if (cluster < 2 || cluster > cluster_limit + 1)
     {
         goto finished;
@@ -119,7 +119,6 @@ uint32_t fs_resolve_parent(uint32_t stored_cluster)
     return stored_cluster;
 }
 
-
 /* Changes the current working directory. */
 void cmd_cd(tokenlist *tokens)
 {
@@ -138,7 +137,7 @@ void cmd_cd(tokenlist *tokens)
     {
         if (fs_cwd_cluster == fs_bpb.BPB_RootClus)
             return;
-            
+
         uint8_t dotdot[FAT_NAME_LEN];
         DirEntry entry;
 
