@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 
 char *get_input(void)
 {
@@ -42,7 +43,7 @@ tokenlist *new_tokenlist(void)
 
 void add_token(tokenlist *tokens, char *item)
 {
-	int i = tokens->size;
+	size_t i = tokens->size;
 
 	tokens->items = (char **)realloc(tokens->items, (i + 2) * sizeof(char *));
 	tokens->items[i] = (char *)malloc(strlen(item) + 1);
@@ -120,7 +121,7 @@ tokenlist *get_tokens(char *input)
 
 void free_tokens(tokenlist *tokens)
 {
-	for (int i = 0; i < tokens->size; i++)
+	for (size_t i = 0; i < tokens->size; i++)
 		free(tokens->items[i]);
 	free(tokens->items);
 	free(tokens);
