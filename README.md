@@ -93,11 +93,11 @@ make clean
 Developed Parts 1 and 4 by implementing fat32.h, fat32.c, filesystem.c, main.c, and read.c, and adding the missing lexer. Wrote the shared fat32.h structs and helper signatures, and filesystem.c with image mounting, cluster offset helpers, and info (Part 1). Wrote main.c with the shell prompt, command dispatch, and clean exit (Part 1). Wrote read.c with the open-file table, open/close/lsof/lseek, and a read that follows FAT cluster chains (Part 4). Tested all commands and error cases on fat32.img, including a full read of LONGFILE; 0 warnings under gcc -Wall and 0 leaks under valgrind.
 
 ## Description of Group Meetings
-**Meeting 1 — Task division:** The group met to divide the nine project
+**Meeting 1 - Task division:** The group met to divide the nine project
 parts among the three members, assigning each person parts based on
 availability and interest (see Division of Labor table above).
 
-**Meeting 2 — Integration check:** The group met again to compare each
+**Meeting 2 - Integration check:** The group met again to compare each
 member's implementation and confirm that individual pieces of code were compatible with one another
 before merging everything into a single shared codebase.
 
