@@ -42,9 +42,39 @@ void fs_set_entry_cluster(DirEntry *e, uint32_t cluster)
     e->DIR_FstClusLO = (uint16_t)(cluster & 0xFFFF);
 }
 
+#define FSI_LEAD_SIG        0x41615252
+#define FSI_STRUC_SIG       0x61417272
+#define FSI_STRUC_SIG_OFF   484
+#define FSI_FREE_COUNT_OFF  488
+#define FSI_UNKNOWN         0xFFFFFFFF
+
+static void fsinfo_adjust_free(int delta)
+{
+    uint16_t sector = fs_bpb.BPB_FSInfo;
+    if (sector == 0 || sector == 0xFFFF)
+        return;
+
+    long base = (long)sector * fs_bpb.BPB_BytsPerSec;
+    uint32_t lead = 0, struc = 0, count = 0;
+
+    fseek(fs_img, base, SEEK_SET);
+    if (fread(&lead, 4, 1, fs_img) != 1 || lead != FSI_LEAD_SIG)
+        return;
+    fseek(fs_img, base + FSI_STRUC_SIG_OFF, SEEK_SET);
+    if (fread(&struc, 4, 1, fs_img) != 1 || struc != FSI_STRUC_SIG)
+        return;
+    if (fread(&count, 4, 1, fs_img) != 1 || count == FSI_UNKNOWN)
+        return;
+
+    count = (uint32_t)((int64_t)count + delta);
+    fseek(fs_img, base + FSI_FREE_COUNT_OFF, SEEK_SET);
+    fwrite(&count, 4, 1, fs_img);
+}
+
 void fs_set_fat(uint32_t cluster, uint32_t value)
 {
     long saved = ftell(fs_img);
+    bool was_free = false;
 
     for (uint8_t i = 0; i < fs_bpb.BPB_NumFATs; i++) {
         long off = fs_fat_entry_offset(cluster, i);
@@ -53,11 +83,19 @@ void fs_set_fat(uint32_t cluster, uint32_t value)
         fseek(fs_img, off, SEEK_SET);
         if (fread(&old, FAT_ENTRY_SIZE, 1, fs_img) != 1)
             old = 0;
+        if (i == 0)
+            was_free = ((old & FAT_MASK) == FAT_FREE);
 
         uint32_t updated = (old & ~FAT_MASK) | (value & FAT_MASK);
         fseek(fs_img, off, SEEK_SET);   /* required between read and write */
         fwrite(&updated, FAT_ENTRY_SIZE, 1, fs_img);
     }
+
+    bool now_free = ((value & FAT_MASK) == FAT_FREE);
+    if (was_free && !now_free)
+        fsinfo_adjust_free(-1);
+    else if (!was_free && now_free)
+        fsinfo_adjust_free(+1);
 
     fflush(fs_img);
     fseek(fs_img, saved, SEEK_SET);
@@ -79,7 +117,7 @@ uint32_t fs_alloc_cluster(void)
         fseek(fs_img, saved, SEEK_SET);
         return 0;
     }
-    
+
     uint32_t size = fs_bytes_per_cluster();
     uint8_t *zeros = calloc(size, 1);
     if (zeros == NULL) {
@@ -118,6 +156,7 @@ uint32_t fs_extend_chain(uint32_t first_cluster)
     fseek(fs_img, saved, SEEK_SET);
     return new_clus;
 }
+
 void fs_free_chain(uint32_t first_cluster)
 {
     long saved = ftell(fs_img);
