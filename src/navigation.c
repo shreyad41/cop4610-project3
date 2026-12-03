@@ -1,4 +1,3 @@
-
 #include "navigation.h"
 
 #include <stdio.h>
@@ -7,26 +6,24 @@
 /* Returns the next cluster in a FAT chain. */
 uint32_t fs_next_cluster(uint32_t cluster)
 {
+    uint32_t max_cluster = fs_total_data_clusters() + 1;
+
+    if (cluster < 2 || cluster > max_cluster || fs_img == NULL)
+        return FAT_EOC_WRITE;
+
     long saved = ftell(fs_img);
     uint32_t value = FAT_EOC_WRITE;
+    long offset = fs_fat_entry_offset(cluster, 0);
 
-    if (cluster >= 2)
+    if (offset >= 0 && fseek(fs_img, offset, SEEK_SET) == 0)
     {
-        long offset = fs_fat_entry_offset(cluster, 0);
-
-        if (fseek(fs_img, offset, SEEK_SET) == 0)
-        {
-            if (fread(&value, sizeof(value), 1, fs_img) != 1)
-                value = FAT_EOC_WRITE;
-        }
+        if (fread(&value, sizeof(value), 1, fs_img) != 1)
+            value = FAT_EOC_WRITE;
     }
 
-    if (cluster < 2 || cluster > fs_total_data_clusters() + 1) // fs_total_data_clusters() + 1 is the max amount
-    {
-        value = FAT_EOC_WRITE;
-    }
+    if (saved >= 0)
+        fseek(fs_img, saved, SEEK_SET);
 
-    fseek(fs_img, saved, SEEK_SET);
     return value & FAT_MASK;
 }
 
@@ -42,33 +39,29 @@ bool fs_find_entry(uint32_t dir_cluster,
                    DirEntry *out,
                    long *out_offset)
 {
+    if (fs_img == NULL)
+        return false;
+
     long saved = ftell(fs_img);
     uint32_t cluster = dir_cluster;
     uint32_t cluster_limit = fs_total_data_clusters();
     uint32_t cluster_size = fs_bytes_per_cluster();
     bool found = false;
 
-    if (cluster < 2 || cluster > cluster_limit + 1)
-    {
+    if (cluster < 2 || cluster > cluster_limit + 1 || cluster_size < DIR_ENTRY_SIZE)
         goto finished;
-    }
 
-    for (uint32_t steps = 0;
-         cluster >= 2 && steps < cluster_limit;
-         steps++)
-
+    for (uint32_t steps = 0; cluster >= 2 && steps <= cluster_limit; steps++)
     {
-
         long base = fs_cluster_offset(cluster);
+        if (base < 0)
+            goto finished;
 
-        for (uint32_t off = 0;
-             off + DIR_ENTRY_SIZE <= cluster_size;
-             off += DIR_ENTRY_SIZE)
+        for (uint32_t off = 0; off + DIR_ENTRY_SIZE <= cluster_size; off += DIR_ENTRY_SIZE)
         {
-
             DirEntry entry;
 
-            if (fseek(fs_img, base + off, SEEK_SET) != 0)
+            if (fseek(fs_img, base + (long)off, SEEK_SET) != 0)
                 goto finished;
 
             if (fread(&entry, sizeof(entry), 1, fs_img) != 1)
@@ -90,7 +83,7 @@ bool fs_find_entry(uint32_t dir_cluster,
                     *out = entry;
 
                 if (out_offset != NULL)
-                    *out_offset = base + off;
+                    *out_offset = base + (long)off;
 
                 found = true;
                 goto finished;
@@ -106,7 +99,8 @@ bool fs_find_entry(uint32_t dir_cluster,
     }
 
 finished:
-    fseek(fs_img, saved, SEEK_SET);
+    if (saved >= 0)
+        fseek(fs_img, saved, SEEK_SET);
     return found;
 }
 
@@ -151,11 +145,9 @@ void cmd_cd(tokenlist *tokens)
             return;
         }
 
-        fs_cwd_cluster =
-            fs_resolve_parent(fs_entry_cluster(&entry));
+        fs_cwd_cluster = fs_resolve_parent(fs_entry_cluster(&entry));
 
         char *slash = strrchr(fs_cwd_path, '/');
-
         if (slash != NULL)
             *slash = '\0';
         else
@@ -210,32 +202,32 @@ void cmd_ls(tokenlist *tokens)
         return;
     }
 
+    if (fs_img == NULL)
+    {
+        fs_error("ls: no image mounted");
+        return;
+    }
+
     long saved = ftell(fs_img);
     uint32_t cluster = fs_cwd_cluster;
     uint32_t cluster_limit = fs_total_data_clusters();
     uint32_t cluster_size = fs_bytes_per_cluster();
 
-    for (uint32_t steps = 0;
-         cluster >= 2 && steps < cluster_limit;
-         steps++)
+    for (uint32_t steps = 0; cluster >= 2 && steps <= cluster_limit; steps++)
     {
-
         long base = fs_cluster_offset(cluster);
-
-        for (uint32_t off = 0;
-             off + DIR_ENTRY_SIZE <= cluster_size;
-             off += DIR_ENTRY_SIZE)
+        if (base < 0)
         {
+            fs_error("ls: could not read directory");
+            goto finished;
+        }
 
+        for (uint32_t off = 0; off + DIR_ENTRY_SIZE <= cluster_size; off += DIR_ENTRY_SIZE)
+        {
             DirEntry entry;
 
-            if (fseek(fs_img, base + off, SEEK_SET) != 0)
-            {
-                fs_error("ls: could not read directory");
-                goto finished;
-            }
-
-            if (fread(&entry, sizeof(entry), 1, fs_img) != 1)
+            if (fseek(fs_img, base + (long)off, SEEK_SET) != 0 ||
+                fread(&entry, sizeof(entry), 1, fs_img) != 1)
             {
                 fs_error("ls: could not read directory");
                 goto finished;
@@ -251,7 +243,6 @@ void cmd_ls(tokenlist *tokens)
                 continue;
             }
 
-            /* Do not skip '.' or '..': the assignment requires both. */
             char name[13];
             fs_unformat_name(entry.DIR_Name, name);
 
@@ -270,5 +261,6 @@ void cmd_ls(tokenlist *tokens)
     }
 
 finished:
-    fseek(fs_img, saved, SEEK_SET);
+    if (saved >= 0)
+        fseek(fs_img, saved, SEEK_SET);
 }
