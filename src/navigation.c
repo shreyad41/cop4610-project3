@@ -51,7 +51,7 @@ bool fs_find_entry(uint32_t dir_cluster,
     if (cluster < 2 || cluster > cluster_limit + 1 || cluster_size < DIR_ENTRY_SIZE)
         goto finished;
 
-    for (uint32_t steps = 0; cluster >= 2 && steps <= cluster_limit; steps++)
+    for (uint32_t steps = 0; cluster >= 2 && steps < cluster_limit; steps++)
     {
         long base = fs_cluster_offset(cluster);
         if (base < 0)
@@ -123,6 +123,7 @@ void cmd_cd(tokenlist *tokens)
     }
 
     const char *arg = tokens->items[1];
+    uint32_t max_cluster = fs_total_data_clusters() + 1;
 
     if (strcmp(arg, ".") == 0)
         return;
@@ -145,7 +146,14 @@ void cmd_cd(tokenlist *tokens)
             return;
         }
 
-        fs_cwd_cluster = fs_resolve_parent(fs_entry_cluster(&entry));
+        uint32_t parent_cluster = fs_resolve_parent(fs_entry_cluster(&entry));
+        if (parent_cluster < 2 || parent_cluster > max_cluster)
+        {
+            fs_error("cd: invalid parent directory cluster");
+            return;
+        }
+
+        fs_cwd_cluster = parent_cluster;
 
         char *slash = strrchr(fs_cwd_path, '/');
         if (slash != NULL)
@@ -177,6 +185,13 @@ void cmd_cd(tokenlist *tokens)
         return;
     }
 
+    uint32_t target_cluster = fs_entry_cluster(&entry);
+    if (target_cluster < 2 || target_cluster > max_cluster)
+    {
+        fs_error("cd: '%s' has an invalid cluster", arg);
+        return;
+    }
+
     size_t used = strlen(fs_cwd_path);
     size_t need = strlen(arg) + (used > 0 ? 1 : 0);
 
@@ -190,7 +205,7 @@ void cmd_cd(tokenlist *tokens)
         strcat(fs_cwd_path, "/");
 
     strcat(fs_cwd_path, arg);
-    fs_cwd_cluster = fs_entry_cluster(&entry);
+    fs_cwd_cluster = target_cluster;
 }
 
 /* Lists files and directories in the current working directory. */
@@ -213,7 +228,7 @@ void cmd_ls(tokenlist *tokens)
     uint32_t cluster_limit = fs_total_data_clusters();
     uint32_t cluster_size = fs_bytes_per_cluster();
 
-    for (uint32_t steps = 0; cluster >= 2 && steps <= cluster_limit; steps++)
+    for (uint32_t steps = 0; cluster >= 2 && steps < cluster_limit; steps++)
     {
         long base = fs_cluster_offset(cluster);
         if (base < 0)
@@ -243,7 +258,7 @@ void cmd_ls(tokenlist *tokens)
                 continue;
             }
 
-            char name[13];
+            char name[13] = {0};
             fs_unformat_name(entry.DIR_Name, name);
 
             if (entry.DIR_Attr & ATTR_DIRECTORY)

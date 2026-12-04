@@ -35,12 +35,41 @@ static void erase_dir_slot(long entry_offset)
         fseek(fs_img, saved, SEEK_SET);
 }
 
+/* Returns true if ancestor_cluster is equal to start_cluster or an ancestor of it. */
+static bool is_same_or_ancestor_dir(uint32_t start_cluster, uint32_t ancestor_cluster)
+{
+    uint32_t cur = start_cluster;
+    uint32_t limit = fs_total_data_clusters();
+    uint8_t dotdot[FAT_NAME_LEN];
+
+    memset(dotdot, ' ', sizeof(dotdot));
+    dotdot[0] = '.';
+    dotdot[1] = '.';
+
+    for (uint32_t steps = 0; steps <= limit; steps++)
+    {
+        if (cur == ancestor_cluster)
+            return true;
+
+        if (cur == fs_bpb.BPB_RootClus || cur < 2)
+            break;
+
+        DirEntry parent_entry;
+        if (!fs_find_entry(cur, dotdot, &parent_entry, NULL))
+            break;
+
+        cur = fs_resolve_parent(fs_entry_cluster(&parent_entry));
+    }
+
+    return false;
+}
+
 /* Write a string to an open file at its current offset. */
 void cmd_write(tokenlist *tokens)
 {
     if (tokens->size != 3)
     {
-        fs_error("usage: write FILENAME STRING");
+        fs_error("Use write FILENAME STRING");
         return;
     }
 
@@ -89,7 +118,7 @@ void cmd_write(tokenlist *tokens)
 
     if (file->offset > UINT32_MAX - length)
     {
-        fs_error("write: file is too large");
+        fs_error("file is too large");
         return;
     }
 
@@ -102,7 +131,7 @@ void cmd_write(tokenlist *tokens)
         first = fs_alloc_cluster();
         if (first == 0)
         {
-            fs_error("write: no space left on image");
+            fs_error("no space left on image");
             return;
         }
         fs_set_entry_cluster(&entry, first);
@@ -126,7 +155,7 @@ void cmd_write(tokenlist *tokens)
                 if (newly_allocated)
                     fs_write_entry(entry_offset, &entry);
                 file->first_cluster = first;
-                fs_error("write: no space left on image");
+                fs_error("no space left on image");
                 return;
             }
         }
@@ -176,7 +205,7 @@ void cmd_write(tokenlist *tokens)
 
     if (written != length)
     {
-        fs_error("write: could not write the entire string (disk may be full)");
+        fs_error("could not write the entire string (disk may be full)");
     }
 
     file->offset += written;
@@ -193,7 +222,7 @@ void cmd_mv(tokenlist *tokens)
 {
     if (tokens->size != 3)
     {
-        fs_error("usage: mv FILENAME/DIRNAME NEWFILENAME/DIRECTORY");
+        fs_error("Use mv [FILENAME]/[DIRNAME] [NEWFILENAME]/[DIRECTORY]");
         return;
     }
 
@@ -257,9 +286,9 @@ void cmd_mv(tokenlist *tokens)
                     fs_error("mv: source directory '%s' does not exist", source);
                     return;
                 }
-                if (src_cluster == target_dir)
+                if (is_same_or_ancestor_dir(target_dir, src_cluster))
                 {
-                    fs_error("mv: cannot move a directory into itself");
+                    fs_error("mv: cannot move a directory into itself or its subdirectory");
                     return;
                 }
             }
