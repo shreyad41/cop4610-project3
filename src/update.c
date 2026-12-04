@@ -235,6 +235,13 @@ void cmd_mv(tokenlist *tokens)
         if (dest_entry.DIR_Attr & ATTR_DIRECTORY)
         {
             uint32_t target_dir = fs_entry_cluster(&dest_entry);
+            uint32_t max_cluster = fs_total_data_clusters() + 1;
+
+            if (target_dir < 2 || target_dir > max_cluster)
+            {
+                fs_error("mv: destination directory '%s' does not exist", destination);
+                return;
+            }
 
             if (target_dir == fs_cwd_cluster)
             {
@@ -242,11 +249,19 @@ void cmd_mv(tokenlist *tokens)
                 return;
             }
 
-            if ((entry.DIR_Attr & ATTR_DIRECTORY) &&
-                fs_entry_cluster(&entry) == target_dir)
+            uint32_t src_cluster = fs_entry_cluster(&entry);
+            if (entry.DIR_Attr & ATTR_DIRECTORY)
             {
-                fs_error("mv: cannot move a directory into itself");
-                return;
+                if (src_cluster < 2 || src_cluster > max_cluster)
+                {
+                    fs_error("mv: source directory '%s' does not exist", source);
+                    return;
+                }
+                if (src_cluster == target_dir)
+                {
+                    fs_error("mv: cannot move a directory into itself");
+                    return;
+                }
             }
 
             if (fs_find_entry(target_dir, source_name, NULL, NULL))
@@ -272,9 +287,9 @@ void cmd_mv(tokenlist *tokens)
                 dotdot[0] = '.';
                 dotdot[1] = '.';
 
-                if (!fs_find_entry(fs_entry_cluster(&entry), dotdot, &parent_entry, &dotdot_offset))
+                if (!fs_find_entry(src_cluster, dotdot, &parent_entry, &dotdot_offset))
                 {
-                    fs_error("mv: could not find '..' directory parent entry");
+                    fs_error("mv: directory '%s' does not exist or does not have a parent", source);
                     return;
                 }
 
